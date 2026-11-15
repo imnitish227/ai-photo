@@ -1,0 +1,6 @@
+{
+  "name": "AI Photo Studio",
+  "description": "On-device background remover, photo enhancer, and AI image generator all in one app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

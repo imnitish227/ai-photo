@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Studio Stage</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d111a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+    }
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    .hud-dock {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      background: rgba(18, 23, 34, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 16px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 14.5vh;
+      z-index: 10;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    .hud-dock.collapsed {
+      max-height: 38px;
+      padding: 6px 10px;
+    }
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 24px;
+    }
+    .hud-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #38bdf8;
+    }
+    .hud-toggle {
+      background: rgba(56, 189, 248, 0.14);
+      color: #e2e8f0;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .hud-rows {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .hud-rows::-webkit-scrollbar { display: none; }
+    .hud-dock.collapsed .hud-rows { display: none; }
+    .chip {
+      flex: 0 0 auto;
+      background: rgba(30, 41, 59, 0.85);
+      color: #cbd5e1;
+      border: 1px solid rgba(100, 116, 139, 0.35);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .chip.active {
+      background: rgba(0, 229, 255, 0.2);
+      color: #00e5ff;
+      border-color: #00e5ff;
+    }
+    .chip.mood.active {
+      background: rgba(236, 72, 153, 0.2);
+      color: #f472b6;
+      border-color: #ec4899;
+    }
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(148, 163, 184, 0.28);
+      flex: 0 0 auto;
+    }
+    #fallback-msg {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: #0d111a;
+      color: #f87171;
+      font-size: 14px;
+      z-index: 20;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./three/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+  <div id="fallback-msg">WebGL is unavailable on this device.</div>
+
+  <div id="hudDock" class="hud-dock">
+    <div class="hud-header">
+      <span class="hud-title" id="sceneLabel">3D Studio • Camera Rig</span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="hud-toggle" id="orbitBtn" type="button">Orbit: On</button>
+        <button class="hud-toggle" id="collapseBtn" type="button">Hide</button>
+      </div>
+    </div>
+    <div class="hud-rows">
+      <button class="chip scene-btn active" data-scene="camera" type="button">Camera Rig</button>
+      <button class="chip scene-btn" data-scene="gyro" type="button">Gyro AI Core</button>
+      <button class="chip scene-btn" data-scene="stage" type="button">Softbox Stage</button>
+      <span class="divider"></span>
+      <button class="chip mood mood-btn active" data-mood="studio" type="button">Studio Key</button>
+      <button class="chip mood mood-btn" data-mood="cyber" type="button">Cyber Neon</button>
+      <button class="chip mood mood-btn" data-mood="golden" type="button">Golden Hour</button>
+      <span class="divider"></span>
+      <button class="chip cam-btn active" data-cam="hero" type="button">Hero 3/4</button>
+      <button class="chip cam-btn" data-cam="front" type="button">Close Front</button>
+      <button class="chip cam-btn" data-cam="top" type="button">Overhead</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from './three/OrbitControls.js';
+    import { RoomEnvironment } from './three/RoomEnvironment.js';
+
+    const canvas = document.getElementById('viewport');
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        preserveDrawingBuffer: true,
+        powerPreference: 'high-performance'
+      });
+    } catch (err) {
+      document.getElementById('fallback-msg').style.display = 'flex';
+      throw err;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    const bgColor = new THREE.Color('#0d111a');
+    scene.background = bgColor;
+    scene.fog = new THREE.FogExp2(0x0d111a, 0.032);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 80);
+    camera.position.set(3.8, 2.35, 4.4);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 2.0;
+    controls.maxDistance = 12.0;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.target.set(0, 1.05, 0);
+
+    // Pre-allocated scratch math objects (zero per-frame heap allocations)
+    const _v3 = new THREE.Vector3();
+    const _targetCamPos = new THREE.Vector3(3.8, 2.35, 4.4);
+    const _targetLookAt = new THREE.Vector3(0, 1.05, 0);
+    const _m4 = new THREE.Matrix4();
+    const _q = new THREE.Quaternion();
+    const _euler = new THREE.Euler();
+    const _scale = new THREE.Vector3(1, 1, 1);
+
+    let cameraTransitioning = false;
+    let autoOrbit = true;
+    let activeSceneId = 'camera';
+
+    // Procedural CanvasTextures
+    function createBrushedMetalTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#9aa4b2';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y++) {
+        const v = 135 + Math.floor((Math.sin(y * 0.7) * 0.5 + Math.random() * 0.5) * 42);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(0, y, 256, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function createStageFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(256, 256, 18, 256, 256, 256);
+      grad.addColorStop(0, '#1c2434');
+      grad.addColorStop(0.65, '#111622');
+      grad.addColorStop(1, '#0b0f17');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1.5;
+      [85, 145, 205].forEach((r) => {
+        ctx.beginPath();
+        ctx.arc(256, 256, r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      for (let i = 0; i <= 512; i += 32) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createContactShadowTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+      g.addColorStop(0, 'rgba(0,0,0,0.72)');
+      g.addColorStop(0.45, 'rgba(0,0,0,0.32)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const metalRoughMap = createBrushedMetalTexture();
+    const floorTex = createStageFloorTexture();
+    const shadowTex = createContactShadowTexture();
+
+    // Studio Floor Stage
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(14, 72),
+      new THREE.MeshStandardMaterial({
+        map: floorTex,
+        roughness: 0.72,
+        metalness: 0.12
+      })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 3.4),
+      new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.004;
+    scene.add(contactShadow);
+
+    // Shared Studio Materials
+    const matMatteBody = new THREE.MeshStandardMaterial({
+      color: 0x1b2029,
+      roughness: 0.56,
+      metalness: 0.25,
+      roughnessMap: metalRoughMap
+    });
+    const matBrushedAlum = new THREE.MeshStandardMaterial({
+      color: 0xd0d8e4,
+      roughness: 0.28,
+      metalness: 0.88,
+      roughnessMap: metalRoughMap
+    });
+    const matDarkAnodized = new THREE.MeshStandardMaterial({
+      color: 0x10141c,
+      roughness: 0.36,
+      metalness: 0.76
+    });
+    const matCopperAccent = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.25,
+      metalness: 0.9
+    });
+    const matCyanEmissive = new THREE.MeshStandardMaterial({
+      color: 0x00e5ff,
+      emissive: 0x00a8cc,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+      metalness: 0.1
+    });
+    const matPinkEmissive = new THREE.MeshStandardMaterial({
+      color: 0xec4899,
+      emissive: 0xc026d3,
+      emissiveIntensity: 1.25,
+      roughness: 0.22,
+      metalness: 0.1
+    });
+    const matSapphireGlass = new THREE.MeshPhysicalMaterial({
+      color: 0xa5f3fc,
+      metalness: 0.02,
+      roughness: 0.05,
+      transmission: 0.86,
+      thickness: 0.35,
+      ior: 1.52,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06
+    });
+
+    // Lighting Rig
+    const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x1c1824, 0.75);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.8);
+    keyLight.position.set(4.5, 6.2, 4.0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1.0;
+    keyLight.shadow.camera.far = 18.0;
+    keyLight.shadow.camera.left = -3.2;
+    keyLight.shadow.camera.right = 3.2;
+    keyLight.shadow.camera.top = 3.2;
+    keyLight.shadow.camera.bottom = -3.2;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x00e5ff, 1.5);
+    rimLight.position.set(-4.2, 3.1, -3.5);
+    scene.add(rimLight);
+
+    const fillPoint = new THREE.PointLight(0x818cf8, 2.2, 12);
+    fillPoint.position.set(2.4, 2.0, -2.5);
+    scene.add(fillPoint);
+
+    // Helpers
+    function groundGroup(group) {
+      const box = new THREE.Box3().setFromObject(group);
+      if (isFinite(box.min.y)) {
+        group.position.y -= box.min.y;
+      }
+      group.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+      return group;
+    }
+
+    // -------------------------------------------------------------
+    // SCENE 1: Cinema Camera Studio Rig (10 distinct multi-part meshes)
+    // -------------------------------------------------------------
+    function buildCameraRigScene() {
+      const root = new THREE.Group();
+
+      // 1. Tripod Center Hub & 3 Splayed Legs
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.16, 24), matDarkAnodized);
+      hub.position.y = 0.76;
+      root.add(hub);
+
+      for (let i = 0; i < 3; i++) {
+        const ang = (i * Math.PI * 2) / 3 + 0.35;
+        const pTop = new THREE.Vector3(Math.cos(ang) * 0.16, 0.72, Math.sin(ang) * 0.16);
+        const pBot = new THREE.Vector3(Math.cos(ang) * 0.78, 0.03, Math.sin(ang) * 0.78);
+        const legCurve = new THREE.LineCurve3(pTop, pBot);
+        const legMesh = new THREE.Mesh(new THREE.TubeGeometry(legCurve, 8, 0.042, 12, false), matBrushedAlum);
+        root.add(legMesh);
+
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.06, 16), matMatteBody);
+        foot.position.set(pBot.x, 0.03, pBot.z);
+        root.add(foot);
+      }
+
+      // 2. Fluid Pan-Tilt Head Collar (Lathe)
+      const collarPts = [
+        new THREE.Vector2(0.01, 0), new THREE.Vector2(0.22, 0),
+        new THREE.Vector2(0.25, 0.08), new THREE.Vector2(0.18, 0.16),
+        new THREE.Vector2(0.22, 0.24), new THREE.Vector2(0.01, 0.24)
+      ];
+      const headCollar = new THREE.Mesh(new THREE.LatheGeometry(collarPts, 28), matDarkAnodized);
+      headCollar.position.y = 0.84;
+      root.add(headCollar);
+
+      // 3. Beveled Camera Body Shell (ExtrudeGeometry)
+      const bodyShape = new THREE.Shape();
+      bodyShape.moveTo(-0.72, -0.42);
+      bodyShape.lineTo(0.72, -0.42);
+      bodyShape.lineTo(0.76, 0.36);
+      bodyShape.lineTo(0.32, 0.42);
+      bodyShape.lineTo(-0.32, 0.42);
+      bodyShape.lineTo(-0.76, 0.36);
+      bodyShape.closePath();
+      const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+        depth: 0.78,
+        bevelEnabled: true,
+        bevelThickness: 0.05,
+        bevelSize: 0.045,
+        bevelSegments: 4
+      });
+      bodyGeo.center();
+      const bodyMesh = new THREE.Mesh(bodyGeo, matMatteBody);
+      bodyMesh.position.set(0, 1.44, -0.05);
+      root.add(bodyMesh);
+
+      // 4. Stepped Top Handle (TubeGeometry Arch)
+      const handleCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.42, 1.84, -0.18),
+        new THREE.Vector3(-0.32, 2.08, -0.12),
+        new THREE.Vector3(0.32, 2.08, 0.08),
+        new THREE.Vector3(0.45, 1.84, 0.14)
+      ]);
+      const handleMesh = new THREE.Mesh(new THREE.TubeGeometry(handleCurve, 24, 0.048, 12, false), matBrushedAlum);
+      root.add(handleMesh);
+
+      // 5. Gold Shutter Dial & Mode Ring
+      const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 24), matCopperAccent);
+      dial.position.set(0.46, 1.89, 0.14);
+      root.add(dial);
+
+      // 6. Stepped Telephoto Lens Barrel (LatheGeometry)
+      const barrelPts = [
+        new THREE.Vector2(0.36, 0.0), new THREE.Vector2(0.36, 0.22),
+        new THREE.Vector2(0.40, 0.26), new THREE.Vector2(0.40, 0.62),
+        new THREE.Vector2(0.44, 0.68), new THREE.Vector2(0.44, 0.96),
+        new THREE.Vector2(0.37, 0.96), new THREE.Vector2(0.34, 0.80)
+      ];
+      const barrel = new THREE.Mesh(new THREE.LatheGeometry(barrelPts, 36), matDarkAnodized);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 1.42, 0.34);
+      root.add(barrel);
+
+      // 7. Luminous Aperture Indicator Ring
+      const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.014, 12, 42), matCyanEmissive);
+      glowRing.position.set(0, 1.42, 0.92);
+      root.add(glowRing);
+
+      // 8. Fluted Focus Knurls around Barrel (InstancedMesh)
+      const ribGeo = new THREE.BoxGeometry(0.022, 0.022, 0.22);
+      const ribInst = new THREE.InstancedMesh(ribGeo, matBrushedAlum, 28);
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        _v3.set(Math.cos(a) * 0.405, 1.42 + Math.sin(a) * 0.405, 0.77);
+        _euler.set(0, 0, a);
+        _q.setFromEuler(_euler);
+        _m4.compose(_v3, _q, _scale);
+        ribInst.setMatrixAt(i, _m4);
+      }
+      ribInst.instanceMatrix.needsUpdate = true;
+      root.add(ribInst);
+
+      // 9. Multi-coated Convex Sapphire Glass Element
+      const glassLens = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.42), matSapphireGlass);
+      glassLens.rotation.x = Math.PI / 2;
+      glassLens.position.set(0, 1.42, 1.06);
+      root.add(glassLens);
+
+      // 10. Rear Tilt Monitor Screen
+      const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.48, 0.05), matCyanEmissive);
+      monitor.position.set(0, 1.42, -0.49);
+      monitor.rotation.x = -0.18;
+      root.add(monitor);
+
+      root.userData.update = (t) => {
+        glowRing.rotation.z = t * 0.4;
+      };
+      return groundGroup(root);
+    }
+
+    // -------------------------------------------------------------
+    // SCENE 2: Gyro AI Core (Dynamic gimbal rings + instanced crystal shards)
+    // -------------------------------------------------------------
+    function buildGyroCoreScene() {
+      const root = new THREE.Group();
+
+      // 1. Turned Pedestal Base (Lathe)
+      const basePts = [
+        new THREE.Vector2(0.01, 0), new THREE.Vector2(1.12, 0),
+        new THREE.Vector2(1.06, 0.14), new THREE.Vector2(0.78, 0.26),
+        new THREE.Vector2(0.62, 0.44), new THREE.Vector2(0.76, 0.56),
+        new THREE.Vector2(0.45, 0.58), new THREE.Vector2(0.01, 0.48)
+      ];
+      const pedestal = new THREE.Mesh(new THREE.LatheGeometry(basePts, 40), matDarkAnodized);
+      root.add(pedestal);
+
+      // 2. Emitter Halo Ring
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.022, 14, 48), matCyanEmissive);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 0.57;
+      root.add(halo);
+
+      // 3. Three Braided Conduits (TubeGeometry)
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI * 2) / 3;
+        const c = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(a) * 0.92, 0.12, Math.sin(a) * 0.92),
+          new THREE.Vector3(Math.cos(a + 0.25) * 0.85, 0.72, Math.sin(a + 0.25) * 0.85),
+          new THREE.Vector3(Math.cos(a + 0.1) * 0.52, 1.38, Math.sin(a + 0.1) * 0.52)
+        ]);
+        root.add(new THREE.Mesh(new THREE.TubeGeometry(c, 22, 0.036, 10, false), matBrushedAlum));
+      }
+
+      // 4. Outer Brass Gimbal Ring + Pins
+      const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.042, 18, 60), matCopperAccent);
+      outerRing.position.y = 1.56;
+      root.add(outerRing);
+
+      // 5. Inner Titanium Gimbal Ring
+      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.036, 16, 56), matBrushedAlum);
+      innerRing.position.y = 1.56;
+      root.add(innerRing);
+
+      // 6. Central Iridescent Polyhedral Crystal Core + Inner Glow Kernel
+      const crystal = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), matSapphireGlass);
+      crystal.position.y = 1.56;
+      root.add(crystal);
+
+      const kernel = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), matPinkEmissive);
+      kernel.position.y = 1.56;
+      root.add(kernel);
+
+      // 7. Orbiting Crystal Shards via InstancedMesh
+      const shardCount = 32;
+      const shardGeo = new THREE.OctahedronGeometry(0.055, 0);
+      const shardInst = new THREE.InstancedMesh(shardGeo, matBrushedAlum, shardCount);
+      root.add(shardInst);
+
+      root.userData.update = (t) => {
+        outerRing.rotation.x = Math.sin(t * 0.7) * 0.55;
+        outerRing.rotation.y = t * 0.48;
+        innerRing.rotation.y = -t * 0.72;
+        innerRing.rotation.z = Math.cos(t * 0.8) * 0.7;
+        crystal.rotation.y = t * 0.4;
+        crystal.rotation.x = Math.sin(t * 0.6) * 0.3;
+        crystal.position.y = 1.56 + Math.sin(t * 1.4) * 0.06;
+        kernel.rotation.y = -t * 0.9;
+        kernel.position.y = crystal.position.y;
+
+        for (let i = 0; i < shardCount; i++) {
+          const theta = (i / shardCount) * Math.PI * 2 + t * 0.45;
+          const r = 1.18 + Math.sin(i * 1.9 + t * 1.1) * 0.16;
+          const y = 1.52 + Math.cos(i * 2.3 + t * 1.4) * 0.34;
+          _v3.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
+          _euler.set(t + i, theta, i * 0.4);
+          _q.setFromEuler(_euler);
+          const s = 0.75 + 0.35 * Math.sin(t * 2 + i);
+          _scale.set(s, s, s);
+          _m4.compose(_v3, _q, _scale);
+          shardInst.setMatrixAt(i, _m4);
+        }
+        shardInst.instanceMatrix.needsUpdate = true;
+      };
+      return groundGroup(root);
+    }
+
+    // -------------------------------------------------------------
+    // SCENE 3: Softbox Photography Stage
+    // -------------------------------------------------------------
+    function buildSoftboxStageScene() {
+      const root = new THREE.Group();
+
+      // 1. Raised Plinth Platform (Lathe)
+      const plinthPts = [
+        new THREE.Vector2(0.01, 0), new THREE.Vector2(1.05, 0),
+        new THREE.Vector2(1.0, 0.12), new THREE.Vector2(0.86, 0.22),
+        new THREE.Vector2(0.84, 0.32), new THREE.Vector2(0.01, 0.32)
+      ];
+      const plinth = new THREE.Mesh(new THREE.LatheGeometry(plinthPts, 48), matDarkAnodized);
+      root.add(plinth);
+
+      const plinthRim = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.016, 10, 48), matCyanEmissive);
+      plinthRim.rotation.x = Math.PI / 2;
+      plinthRim.position.y = 0.32;
+      root.add(plinthRim);
+
+      // 2. Hero Studio Sculptural Torus Knot + Chrome Calibration Sphere on Plinth
+      const heroKnot = new THREE.Mesh(
+        new THREE.TorusKnotGeometry(0.32, 0.10, 120, 20),
+        matCopperAccent
+      );
+      heroKnot.position.set(0.0, 0.88, 0.0);
+      root.add(heroKnot);
+
+      const glassOrb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 24), matSapphireGlass);
+      glassOrb.position.set(0.46, 0.54, 0.35);
+      root.add(glassOrb);
+
+      // 3. Softbox C-Stand Pole & Weighted Base
+      const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.07, 24), matMatteBody);
+      standBase.position.set(-1.35, 0.035, 0.4);
+      root.add(standBase);
+
+      const poleCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.35, 0.07, 0.4),
+        new THREE.Vector3(-1.35, 1.55, 0.4),
+        new THREE.Vector3(-1.12, 2.08, 0.36),
+        new THREE.Vector3(-0.92, 2.05, 0.32)
+      ]);
+      const boomPole = new THREE.Mesh(new THREE.TubeGeometry(poleCurve, 28, 0.038, 12, false), matBrushedAlum);
+      root.add(boomPole);
+
+      // 4. Parabolic Octagon Softbox Housing + Luminous Diffuser Face
+      const softboxGroup = new THREE.Group();
+      softboxGroup.position.set(-0.88, 1.98, 0.28);
+      softboxGroup.lookAt(0, 0.9, 0);
+
+      const hoodPts = [
+        new THREE.Vector2(0.02, -0.34),
+        new THREE.Vector2(0.22, -0.32),
+        new THREE.Vector2(0.62, 0.0),
+        new THREE.Vector2(0.58, 0.0)
+      ];
+      const hood = new THREE.Mesh(new THREE.LatheGeometry(hoodPts, 8), matMatteBody);
+      hood.rotation.x = Math.PI / 2;
+      softboxGroup.add(hood);
+
+      const diffuser = new THREE.Mesh(
+        new THREE.CircleGeometry(0.60, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          emissive: 0xfff3d6,
+          emissiveIntensity: 1.5,
+          roughness: 0.9
+        })
+      );
+      diffuser.position.z = 0.01;
+      softboxGroup.add(diffuser);
+      root.add(softboxGroup);
+
+      // 5. Floor Reflector Arc Rib Array (InstancedMesh)
+      const reflectorCount = 12;
+      const barGeo = new THREE.BoxGeometry(0.06, 0.24, 0.02);
+      const barInst = new THREE.InstancedMesh(barGeo, matBrushedAlum, reflectorCount);
+      for (let i = 0; i < reflectorCount; i++) {
+        const a = -0.9 + (i / (reflectorCount - 1)) * 1.8;
+        _v3.set(Math.sin(a) * 1.38, 0.14, -Math.cos(a) * 1.38);
+        _euler.set(-0.22, -a, 0);
+        _q.setFromEuler(_euler);
+        _scale.set(1, 1, 1);
+        _m4.compose(_v3, _q, _scale);
+        barInst.setMatrixAt(i, _m4);
+      }
+      barInst.instanceMatrix.needsUpdate = true;
+      root.add(barInst);
+
+      root.userData.update = (t) => {
+        heroKnot.rotation.y = t * 0.45;
+        heroKnot.rotation.x = Math.sin(t * 0.5) * 0.18;
+      };
+      return groundGroup(root);
+    }
+
+    const scenes = {
+      camera: { label: '3D Studio • Camera Rig', group: buildCameraRigScene() },
+      gyro: { label: '3D Studio • Gyro AI Core', group: buildGyroCoreScene() },
+      stage: { label: '3D Studio • Softbox Stage', group: buildSoftboxStageScene() }
+    };
+
+    Object.entries(scenes).forEach(([key, entry]) => {
+      entry.group.visible = key === activeSceneId;
+      scene.add(entry.group);
+    });
+
+    function setActiveScene(sceneId) {
+      if (!scenes[sceneId]) return;
+      activeSceneId = sceneId;
+      Object.entries(scenes).forEach(([key, entry]) => {
+        entry.group.visible = key === sceneId;
+      });
+      document.getElementById('sceneLabel').textContent = scenes[sceneId].label;
+      document.querySelectorAll('.scene-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.scene === sceneId);
+      });
+    }
+
+    function setMood(mood) {
+      if (mood === 'cyber') {
+        bgColor.set('#0e0a1a');
+        scene.fog.color.copy(bgColor);
+        keyLight.color.set('#e0f2fe'); keyLight.intensity = 2.1;
+        rimLight.color.set('#ec4899'); rimLight.intensity = 2.4;
+        fillPoint.color.set('#00e5ff'); fillPoint.intensity = 2.8;
+        hemiLight.color.set('#a855f7'); hemiLight.groundColor.set('#090d16');
+      } else if (mood === 'golden') {
+        bgColor.set('#16110e');
+        scene.fog.color.copy(bgColor);
+        keyLight.color.set('#ffcf87'); keyLight.intensity = 3.2;
+        rimLight.color.set('#f97316'); rimLight.intensity = 1.6;
+        fillPoint.color.set('#fde68a'); fillPoint.intensity = 1.8;
+        hemiLight.color.set('#fed7aa'); hemiLight.groundColor.set('#1f1612');
+      } else {
+        bgColor.set('#0d111a');
+        scene.fog.color.copy(bgColor);
+        keyLight.color.set('#fff1dc'); keyLight.intensity = 2.8;
+        rimLight.color.set('#00e5ff'); rimLight.intensity = 1.5;
+        fillPoint.color.set('#818cf8'); fillPoint.intensity = 2.2;
+        hemiLight.color.set('#9ec5ff'); hemiLight.groundColor.set('#1c1824');
+      }
+      document.querySelectorAll('.mood-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mood === mood);
+      });
+    }
+
+    function setCameraPreset(camId) {
+      if (camId === 'front') {
+        _targetCamPos.set(0.0, 1.45, 3.6);
+        _targetLookAt.set(0, 1.25, 0);
+      } else if (camId === 'top') {
+        _targetCamPos.set(0.05, 5.2, 1.6);
+        _targetLookAt.set(0, 0.9, 0);
+      } else {
+        _targetCamPos.set(3.8, 2.35, 4.4);
+        _targetLookAt.set(0, 1.05, 0);
+      }
+      cameraTransitioning = true;
+      document.querySelectorAll('.cam-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.cam === camId);
+      });
+    }
+
+    // HUD Event Bindings
+    document.querySelectorAll('.scene-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setActiveScene(btn.dataset.scene));
+    });
+    document.querySelectorAll('.mood-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setMood(btn.dataset.mood));
+    });
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    const orbitBtn = document.getElementById('orbitBtn');
+    orbitBtn.addEventListener('click', () => {
+      autoOrbit = !autoOrbit;
+      orbitBtn.textContent = autoOrbit ? 'Orbit: On' : 'Orbit: Off';
+    });
+
+    const hudDock = document.getElementById('hudDock');
+    const collapseBtn = document.getElementById('collapseBtn');
+    collapseBtn.addEventListener('click', () => {
+      const collapsed = hudDock.classList.toggle('collapsed');
+      collapseBtn.textContent = collapsed ? 'Controls' : 'Hide';
+    });
+
+    controls.addEventListener('start', () => {
+      cameraTransitioning = false;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Native Bridge for Capturing High-Res PNG Snapshots from Compose
+    window.captureSceneSnapshot = function () {
+      try {
+        renderer.render(scene, camera);
+        const dataUrl = canvas.toDataURL('image/png');
+        if (window.Studio3DBridge && typeof window.Studio3DBridge.onSnapshotReady === 'function') {
+          window.Studio3DBridge.onSnapshotReady(dataUrl);
+        }
+        return 'OK';
+      } catch (e) {
+        if (window.Studio3DBridge && typeof window.Studio3DBridge.onSnapshotError === 'function') {
+          window.Studio3DBridge.onSnapshotError(String(e));
+        }
+        return 'ERR';
+      }
+    };
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const currentEntry = scenes[activeSceneId];
+      if (currentEntry && currentEntry.group.userData.update) {
+        currentEntry.group.userData.update(elapsed);
+      }
+
+      if (cameraTransitioning) {
+        const k = 1 - Math.exp(-5.2 * dt);
+        camera.position.lerp(_targetCamPos, k);
+        controls.target.lerp(_targetLookAt, k);
+        if (camera.position.distanceTo(_targetCamPos) < 0.02) {
+          cameraTransitioning = false;
+        }
+      }
+
+      controls.autoRotate = autoOrbit && !cameraTransitioning;
+      controls.autoRotateSpeed = 1.1;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

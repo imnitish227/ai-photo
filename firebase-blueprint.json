@@ -1,0 +1,96 @@
+{
+  "entities": {
+    "UserAccountProfile": {
+      "title": "UserAccountProfile",
+      "description": "Registered AI Photo Studio user account and Pro membership status stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's studio display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Primary Google account email address (owner-only PII)."
+        },
+        "studioHandle": {
+          "type": "string",
+          "description": "Optional creator handle."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro_studio"],
+          "description": "Current subscription tier."
+        },
+        "isPremium": {
+          "type": "boolean",
+          "description": "Whether Pro Studio unlimited access is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account registration server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile or plan update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "email", "plan", "isPremium", "createdAt", "updatedAt"]
+    },
+    "UpgradeTransaction": {
+      "title": "UpgradeTransaction",
+      "description": "Immutable Pro Studio upgrade receipt under a registered user's account.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the upgrading user."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["pro_studio"],
+          "description": "Upgraded subscription plan identifier."
+        },
+        "billingProvider": {
+          "type": "string",
+          "description": "Payment or billing source identifier."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "description": "Upgrade transaction status."
+        },
+        "amountUsd": {
+          "type": "number",
+          "description": "Upgrade price in USD."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Transaction server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "plan", "billingProvider", "status", "amountUsd", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccountProfile"
+      },
+      "description": "Owner-isolated user profile and Pro subscription state."
+    },
+    "/users/{userId}/upgrades/{upgradeId}": {
+      "schema": {
+        "$ref": "#/entities/UpgradeTransaction"
+      },
+      "description": "Append-only Pro Studio upgrade history for the owning user."
+    }
+  }
+}

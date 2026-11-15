@@ -1,0 +1,1097 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Imagen AI Generator & Authentication API",
+    "description": "Enterprise Ktor-powered REST API orchestrating elite Google OAuth 2.0 login schemes, interactive callback verification loops, customizable JWT-based user catalogs, and secure, high-throughput Imagen generative image modeling pipelines with built-in daily session rate-limiting.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "API Support Team",
+      "email": "nitishyadav.sst1@gmail.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local development and native execution environment"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Diagnostics and Telemetry"
+        ],
+        "summary": "Retrieve system health diagnostics status",
+        "description": "Performs deep diagnostics checks verifying persistent database connectivity and remote AI engine/GPU cluster availability status before returning sub-component status codes.",
+        "responses": {
+          "200": {
+            "description": "System components are fully operational",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more critical dependencies (Database or AI engine) are degraded or offline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Standard Authentication"
+        ],
+        "summary": "Register a new user account",
+        "description": "Registers a new user inside the system registry, auto-generating a unique user ID and dedicated API key before returning a valid JWT session token.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User successfully registered and authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload format or missing content body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: E-mail address is already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: Fields fail length, pattern, or blank checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal database or server registration failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Standard Authentication"
+        ],
+        "summary": "Authenticate with password credentials",
+        "description": "Validates password credentials against the user catalog, returning a matching session JWT and user details on authorization.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserLoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credentials verified; session JWT initiated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unparseable request body structure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials: Email or password mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/profile": {
+      "get": {
+        "tags": [
+          "Standard Authentication"
+        ],
+        "summary": "Fetch authenticated user profile details",
+        "description": "Resolves the current logged-in user profile from the database based on the active JWT secure session.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile resolved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired session JWT bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User profile could not be located in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google/login": {
+      "get": {
+        "tags": [
+          "Google OAuth Service"
+        ],
+        "summary": "Initiate interactive Google OAuth web flow",
+        "description": "Constructs and redirects the caller to Google's official user sign-in portal with necessary scope mappings, returning an authorization-code to a secure redirect location.",
+        "parameters": [
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "description": "Overriding callback target handler URL",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "http://localhost:8080/api/v1/auth/google/callback"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Unique verification parameter string to defend against CSRF exploits",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "state_passthrough"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirects user to Google OAuth credentials form on success"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google/callback": {
+      "get": {
+        "tags": [
+          "Google OAuth Service"
+        ],
+        "summary": "Google redirect callback handler",
+        "description": "Exchanges Google's temporary authorization code for active user credentials. Resolves or automatically builds standard membership accounts, rendering highly stylized browser control frames with secure token script messages.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "The temporary authorization code granted by Google API and used to fetch active profiles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "description": "Oauth specific validation or prompt denial notifications passed by Google on fail loops",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "CSRF passthrough verification state parameter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Renders custom HTML workspace with active parent listener postMessage triggers containing credentials",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Code parameter value is completely absent or Google returned custom connection error flags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Google Identity signature exchange or validation endpoint rejected access tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to catalog fresh user records or commit authentication tokens locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google/token": {
+      "post": {
+        "tags": [
+          "Google OAuth Service"
+        ],
+        "summary": "Native Android Client ID Token login",
+        "description": "Directly processes standard Google ID crypto-tokens provided by native Android/OAuth clients, verifying cryptographic signatures prior to returning full API keys and session details.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleTokenSignInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ID Token successfully parsed and verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unreadably formatted request payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID Token signature validation failed or token is completely expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The submitted token parameter is structural garbage or empty",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Auto-registration for the extracted email was aborted by internal database constraints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/generator/generate": {
+      "post": {
+        "tags": [
+          "Imagen Generator Engine"
+        ],
+        "summary": "Generate structural image variations using prompt cues",
+        "description": "Submits high-fidelity prompt descriptors to the GPU inference pipeline. Automatically resolves active session context across custom request parameters, verifies system daily allotment counters, logging rate constraints prior to output.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageGenerationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Image rendering succeeded; mock assets and transaction stats returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation checks on prompt size failed index formats or unreadable body payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Call failed to supply either robust bearer token or X-API-Key inside header tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Prompt parameters cannot be blank or contain invalid unicode spaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Session rate-limit triggered or user has exhausted maximum daily tier allocations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Generative cluster failed to initiate state processes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/generator/stats": {
+      "get": {
+        "tags": [
+          "Imagen Generator Engine"
+        ],
+        "summary": "Fetch user quota utilization stats",
+        "description": "Returns standard information details detailing historical cycles, remaining daily balances, and base limits relative to current active tiers.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stats successfully resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid authentication credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/generator/error-logs": {
+      "get": {
+        "tags": [
+          "Diagnostics and Telemetry"
+        ],
+        "summary": "Retrieve failed generation error records",
+        "description": "Yields list containing latest system performance logs, including stack errors and rate overflow anomalies across system components.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Max log details returned on request query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Diagnostics stack trace log array loaded successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorLogDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/generator/error-logs/clear": {
+      "post": {
+        "tags": [
+          "Diagnostics and Telemetry"
+        ],
+        "summary": "Flush logged diagnostics table",
+        "description": "Wipes global logs in the persistent database partition to keep telemetry records clean during active operations.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Telemetry database flushed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "cleared"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/generator/dashboard": {
+      "get": {
+        "tags": [
+          "Diagnostics and Telemetry"
+        ],
+        "summary": "Retrieve real-time metrics on AI service latency and generation statistics",
+        "description": "Yields live telemetry containing cumulative requests count, successful and failed generations, average/min/max latencies, and detailed fail reason classifications.",
+        "responses": {
+          "200": {
+            "description": "Calculated real-time system metrics loaded successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardMetrics"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Paste your JWT bearer authorization token directly to access endpoints protected under 'auth-jwt'."
+      },
+      "apiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Submit user specific API keys generated upon registration directly inside 'X-API-Key' header tags."
+      }
+    },
+    "schemas": {
+      "UserRegisterRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "name",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "developer@example.com"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dev Champion"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "securePassword123!"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "PREMIUM",
+              "VIP"
+            ],
+            "default": "STANDARD",
+            "example": "STANDARD"
+          }
+        }
+      },
+      "UserLoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "developer@example.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "securePassword123!"
+          }
+        }
+      },
+      "AuthResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Cryptographically signed JWT session credential token",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJ1c3ItOTk5IiwiZW1haWwiOiJkZXZlbG9wZXJAZXhhbXBsZS5jb20iLCJ0aWVyIjoiU1RBTkRBUkQiLCJleHAiOjE3NzA5ODg4MDB9..."
+          },
+          "userId": {
+            "type": "string",
+            "example": "usr-8a2bf6cd5d92"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "developer@example.com"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dev Champion"
+          },
+          "tier": {
+            "type": "string",
+            "example": "STANDARD"
+          },
+          "apiKey": {
+            "type": "string",
+            "example": "sk-stan-c3f2d2b1"
+          }
+        }
+      },
+      "UserProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "usr-8a2bf6cd5d92"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "developer@example.com"
+          },
+          "name": {
+            "type": "string",
+            "example": "Dev Champion"
+          },
+          "tier": {
+            "type": "string",
+            "example": "STANDARD"
+          },
+          "apiKey": {
+            "type": "string",
+            "example": "sk-stan-c3f2d2b1"
+          },
+          "dailyLimitOverride": {
+            "type": "integer",
+            "nullable": true,
+            "example": 150,
+            "description": "Specific daily generation ceiling override, bypasses default tier caps when validated"
+          }
+        }
+      },
+      "GoogleTokenSignInRequest": {
+        "type": "object",
+        "required": [
+          "idToken"
+        ],
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "A valid cryptographically signed Google ID Token from native Android client authentication APIs",
+            "example": "AIzaSyD-mockIdTokenFromGoogleIdentitySDK-examplePayload-1100223"
+          }
+        }
+      },
+      "ImageGenerationRequest": {
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Text description of the desired image",
+            "example": "A futuristic city in space with neon flying cars and purple nebula background"
+          },
+          "style": {
+            "type": "string",
+            "default": "Realistic",
+            "example": "Realistic"
+          },
+          "aspectRatio": {
+            "type": "string",
+            "default": "1:1",
+            "example": "1:1"
+          },
+          "numberOfVariations": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1,
+            "example": 1
+          }
+        }
+      },
+      "ImageGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "imageId": {
+            "type": "string",
+            "example": "img_b4f009cd3a11"
+          },
+          "prompt": {
+            "type": "string",
+            "example": "A futuristic city in space with neon flying cars and purple nebula background"
+          },
+          "style": {
+            "type": "string",
+            "example": "Realistic"
+          },
+          "aspectRatio": {
+            "type": "string",
+            "example": "1:1"
+          },
+          "processingEngine": {
+            "type": "string",
+            "example": "Hosted-Cloud-Cluster-GPU (Imagen v3 Super-Res)"
+          },
+          "mockUrl": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://images.aistudio.com/generated/img_b4f009cd3a11.png"
+          },
+          "usesThisDailyCycle": {
+            "type": "integer",
+            "example": 1,
+            "description": "Current count of variations generated by user since cycle rotation"
+          },
+          "maxDailyAllotment": {
+            "type": "integer",
+            "example": 10,
+            "description": "Defines total allocation threshold configured on the active user profile tier"
+          },
+          "usesRemaining": {
+            "type": "integer",
+            "example": 9,
+            "description": "Daily uses remaining prior to rate limit lockouts"
+          }
+        }
+      },
+      "ApiErrorResponse": {
+        "type": "object",
+        "properties": {
+          "errorCode": {
+            "type": "string",
+            "example": "QUOTA_EXCEEDED"
+          },
+          "message": {
+            "type": "string",
+            "example": "Custom daily generation quota (10) exceeded for STANDARD tier. Upgrade your account or request limits override."
+          },
+          "tier": {
+            "type": "string",
+            "nullable": true,
+            "example": "STANDARD"
+          },
+          "currentUsage": {
+            "type": "integer",
+            "nullable": true,
+            "example": 11
+          },
+          "maximumQuota": {
+            "type": "integer",
+            "nullable": true,
+            "example": 10
+          }
+        }
+      },
+      "UsageStatsResponse": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "string",
+            "example": "Dev Champion"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "developer@example.com"
+          },
+          "tier": {
+            "type": "string",
+            "example": "STANDARD"
+          },
+          "dailyQuota": {
+            "type": "integer",
+            "example": 10
+          },
+          "usedToday": {
+            "type": "integer",
+            "example": 2
+          },
+          "remaining": {
+            "type": "integer",
+            "example": 8
+          }
+        }
+      },
+      "ErrorLogDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "nullable": true,
+            "example": "usr-8a2bf6cd5d92"
+          },
+          "errorCode": {
+            "type": "string",
+            "example": "UNPROCESSABLE_PROMPT"
+          },
+          "errorMessage": {
+            "type": "string",
+            "example": "Prompt content cannot be empty."
+          },
+          "requestPrompt": {
+            "type": "string",
+            "nullable": true,
+            "example": ""
+          },
+          "requestStyle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Realistic"
+          },
+          "clientIp": {
+            "type": "string",
+            "nullable": true,
+            "example": "127.0.0.1"
+          },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1781615400000
+          }
+        }
+      },
+      "ServiceHealthDetail": {
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "UP",
+            "description": "Operation status of the custom service component"
+          },
+          "message": {
+            "type": "string",
+            "example": "Active and connected",
+            "description": "Explanatory diagnosis or connectivity message"
+          },
+          "databaseUsers": {
+            "type": "integer",
+            "nullable": true,
+            "example": 10,
+            "description": "Total user count inside SQLite profile table"
+          },
+          "engine": {
+            "type": "string",
+            "nullable": true,
+            "example": "Hosted-Cloud-Cluster-GPU (Imagen v3 Super-Res)",
+            "description": "Underlying machine learning engine cluster description identifier"
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "services",
+          "engine",
+          "uptime"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "UP"
+          },
+          "services": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ServiceHealthDetail"
+            },
+            "example": {
+              "database": {
+                "status": "UP",
+                "message": "Active and connected",
+                "databaseUsers": 5
+              },
+              "aiService": {
+                "status": "UP",
+                "message": "Online and ready to process image generations",
+                "engine": "Hosted-Cloud-Cluster-GPU (Imagen v3 Super-Res)"
+              }
+            }
+          },
+          "engine": {
+            "type": "string",
+            "example": "Netty-Ktor"
+          },
+          "uptime": {
+            "type": "string",
+            "example": "Green"
+          }
+        }
+      },
+      "DashboardMetrics": {
+        "type": "object",
+        "required": [
+          "totalRequests",
+          "successfulGenerations",
+          "failedGenerations",
+          "averageLatencyMs",
+          "minLatencyMs",
+          "maxLatencyMs",
+          "lastLatencyMs",
+          "failureCountByErrorCode"
+        ],
+        "properties": {
+          "totalRequests": {
+            "type": "integer",
+            "format": "int64",
+            "example": 105,
+            "description": "Cumulative total of both successful and aborted image generator requests"
+          },
+          "successfulGenerations": {
+            "type": "integer",
+            "format": "int64",
+            "example": 98,
+            "description": "Successful image outputs fully completed without error"
+          },
+          "failedGenerations": {
+            "type": "integer",
+            "format": "int64",
+            "example": 7,
+            "description": "Generations aborted due to authorization, quota excess, or cluster runtime issues"
+          },
+          "averageLatencyMs": {
+            "type": "number",
+            "format": "double",
+            "example": 284.5,
+            "description": "Arithmetic mean processing latency of all successful generations in milliseconds"
+          },
+          "minLatencyMs": {
+            "type": "integer",
+            "format": "int64",
+            "example": 158,
+            "description": "Minimum recorded generation duration in milliseconds"
+          },
+          "maxLatencyMs": {
+            "type": "integer",
+            "format": "int64",
+            "example": 442,
+            "description": "Maximum recorded generation duration in milliseconds"
+          },
+          "lastLatencyMs": {
+            "type": "integer",
+            "format": "int64",
+            "example": 210,
+            "description": "The processing latency of the very last successful image generation in milliseconds"
+          },
+          "failureCountByErrorCode": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": {
+              "BAD_REQUEST": 3,
+              "QUOTA_EXCEEDED": 4
+            },
+            "description": "Historical breakdown of failures classified by error type"
+          }
+        }
+      }
+    }
+  }
+}
